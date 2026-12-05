@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
-"""Archive local Codex and OpenCode conversations to an external drive.
+"""Archive local Codex and OpenCode conversations to a durable destination.
 
-The source stores remain untouched. Files are written to a temporary path,
-validated, and then renamed into place so an interrupted copy cannot replace a
-good archive with a partial file.
+The destination is a cloud drive by default (Google Drive); an external volume
+is still supported. The source stores remain untouched. Files are written to a
+temporary path, validated, and then renamed into place so an interrupted copy
+cannot replace a good archive with a partial file.
 """
 
 from __future__ import annotations
@@ -22,7 +23,24 @@ from pathlib import Path
 from typing import Any
 
 
-DEFAULT_ARCHIVE_ROOT = Path("/Volumes/KESU/AI_Context_Archive")
+GOOGLE_DRIVE_ROOT = Path.home() / "Library" / "CloudStorage"
+GOOGLE_DRIVE_FOLDER = "我的云端硬盘"
+
+
+def resolve_archive_root() -> Path:
+    """Pick the archive root: env override, then Google Drive, then external drive."""
+    override = os.environ.get("AI_ARCHIVE_ROOT")
+    if override:
+        return Path(override).expanduser()
+    if GOOGLE_DRIVE_ROOT.is_dir():
+        for candidate in sorted(GOOGLE_DRIVE_ROOT.glob("GoogleDrive-*")):
+            drive = candidate / GOOGLE_DRIVE_FOLDER
+            if drive.is_dir():
+                return drive / "AI_Context_Archive"
+    return Path("/Volumes/KESU/AI_Context_Archive")
+
+
+DEFAULT_ARCHIVE_ROOT = resolve_archive_root()
 CODEX_HOME = Path(os.environ.get("CODEX_HOME", Path.home() / ".codex"))
 OPENCODE_DB = Path.home() / ".local" / "share" / "opencode" / "opencode.db"
 SCRIPT_DIR = Path(__file__).resolve().parent
@@ -201,9 +219,54 @@ def archive_opencode(archive_root: Path, dry_run: bool) -> dict[str, int]:
     return counts
 
 
+def check_destination(archive_root: Path) -> tuple[str, str]:
+    """Validate the destination before writing.
+
+    Returns (state, message) where state is one of "ok", "skip" or "error".
+    A "skip" means the destination is legitimately unavailable right now (drive
+    not mounted, cloud client not running) and the run should exit quietly.
+    """
+    parts = archive_root.parts
+
+    # External volumes must be mounted. Without this check a stale mount point
+    # silently receives writes onto the local system disk instead.
+    if len(parts) > 2 and parts[1] == "Volumes":
+        volume_root = Path("/Volumes") / parts[2]
+        if not volume_root.is_mount():
+            return "skip", f"External drive is not mounted at {volume_root}; nothing changed."
+        if not os.access(volume_root, os.W_OK):
+            return "error", f"External drive is not writable at {volume_root}."
+        return "ok", ""
+
+    # Cloud storage mounts only appear while the desktop client is running.
+    # The account folder itself is read-only, so verify it exists and then test
+    # the deepest existing folder below it. Without the existence check a
+    # stopped client would let mkdir create the whole tree on the local disk.
+    if "CloudStorage" in parts:
+        index = parts.index("CloudStorage")
+        account_root = Path(*parts[: index + 2])
+        if not account_root.is_dir():
+            return "skip", f"Cloud storage mount is unavailable at {account_root}; nothing changed."
+        probe = archive_root
+        while not probe.exists() and probe != probe.parent:
+            probe = probe.parent
+        if not os.access(probe, os.W_OK):
+            return "error", f"Cloud storage mount is not writable at {probe}."
+        return "ok", ""
+
+    probe = archive_root
+    while not probe.exists() and probe != probe.parent:
+        probe = probe.parent
+    if not probe.exists():
+        return "skip", f"Archive destination is unavailable at {archive_root}; nothing changed."
+    if not os.access(probe, os.W_OK):
+        return "error", f"Archive destination is not writable at {probe}."
+    return "ok", ""
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(
-        description="Archive Codex and OpenCode sessions to an external drive."
+        description="Archive Codex and OpenCode sessions to a durable destination."
     )
     parser.add_argument(
         "--archive-root",
@@ -214,19 +277,15 @@ def main() -> int:
     parser.add_argument(
         "--dry-run",
         action="store_true",
-        help="Report planned work without writing to the external drive.",
+        help="Report planned work without writing to the destination.",
     )
     args = parser.parse_args()
-    archive_root = args.archive_root.resolve()
+    archive_root = args.archive_root.expanduser().resolve()
 
-    volume_root = Path("/Volumes") / archive_root.parts[2]
-    if not volume_root.is_mount():
-        log(f"External drive is not mounted at {volume_root}; nothing changed.")
-        return 0
-
-    if not os.access(volume_root, os.W_OK):
-        log(f"External drive is not writable at {volume_root}.")
-        return 1
+    state, message = check_destination(archive_root)
+    if state != "ok":
+        log(message)
+        return 0 if state == "skip" else 1
 
     codex_counts = archive_codex(archive_root, args.dry_run)
     opencode_counts = archive_opencode(archive_root, args.dry_run)

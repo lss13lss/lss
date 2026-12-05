@@ -30,12 +30,12 @@ status: active
 | 待跟进事项 | `05-成长/对话成长/待跟进/` |
 | 导师对照记录 | `05-成长/对话成长/导师/` |
 | 原作者参考仓库 | `/Users/jiawangliang/konwledge base/context-infrastructure-reference/` |
-| 外置硬盘原始会话 | `/Volumes/KESU/AI_Context_Archive/raw_sessions/` |
+| 原始会话归档 | Google Drive `我的云端硬盘/AI_Context_Archive/raw_sessions/`（2026-11-02 起；外置硬盘 `/Volumes/KESU/AI_Context_Archive/raw_sessions/` 转为备选） |
 | 视频转写与剪辑 | 在另一台 Windows 设备上完成，沉淀后写入本 vault，经 Git 与 Mac 侧同步 |
 
 ## 保存规则
 
-- 原始对话放外置硬盘。
+- 原始对话放云盘归档目录（2026-11-02 起）；外置硬盘需要时作为备选目标。
 - 个人画像、摘要、索引和待办留在 vault。
 - 新笔记遵循所在目录已有的命名、frontmatter 和 wikilink 风格。
 - 不确定存放位置时，先写入 `notes/`，不要自行大范围重组目录。
