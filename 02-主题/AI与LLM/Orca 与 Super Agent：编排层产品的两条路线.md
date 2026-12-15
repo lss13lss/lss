@@ -18,6 +18,7 @@ related:
   - "[[DeepSeek Super Agent：架构、个人理解与纠偏]]"
   - "[[2026 Personal Agent 战局：Muse 之后]]"
   - "[[hype 与伟大营销：内核立不立得住]]"
+  - "[[ADE 与多 Agent 编排：Orca 的中立定位、日更与 400 个任务]]"
 ---
 
 # Orca 与 Super Agent：编排层产品的两条路线
